@@ -1419,7 +1419,7 @@ function renderAuth(m){
   if(A.tela==='nova'){
     h+=`<h2>Nova senha</h2><p class="sub">Escolha uma senha nova para sua conta.</p><form id="f-nova" class="authform"><label class="f">Nova senha<input type="password" id="n-senha" autocomplete="new-password" minlength="6" required></label><label class="f">Repita a nova senha<input type="password" id="n-senha2" autocomplete="new-password" minlength="6" required></label>${A.msg?`<p class="authmsg ${A.erro?'err':''}">${esc(A.msg)}</p>`:''}<button class="btn pri" type="submit" ${A.ocupado?'disabled':''}>${A.ocupado?'Aguarde…':'Salvar nova senha'}</button></form>`;
   }else if(A.modo==='esqueci'){
-    h+=`<h2>Recuperar senha</h2><p class="sub">Informe o e-mail da sua conta. Se ele estiver cadastrado, enviaremos um link para criar uma nova senha.</p><form id="f-reset" class="authform"><label class="f">E-mail<input type="email" id="r-email" autocomplete="email" required></label>${A.msg?`<p class="authmsg ${A.erro?'err':''}">${esc(A.msg)}</p>`:''}<button class="btn pri" type="submit" ${A.ocupado?'disabled':''}>${A.ocupado?'Aguarde…':'Enviar link'}</button></form><p class="note"><button class="linkbtn" data-auth="entrar">Voltar para Entrar</button></p>`;
+    h+=`<h2>Recuperar senha</h2><p class="sub">Informe o e-mail da sua conta. Se ele estiver cadastrado, enviaremos um link para criar uma nova senha.</p><form id="f-reset" class="authform"><label class="f">E-mail<input type="email" id="r-email" autocomplete="email" required value="${esc(A.emailRec||'')}"></label>${A.msg?`<p class="authmsg ${A.erro?'err':''}">${esc(A.msg)}</p>`:''}<button class="btn pri" type="submit" ${A.ocupado?'disabled':''}>${A.ocupado?'Aguarde…':'Enviar link'}</button></form><p class="note"><button class="linkbtn" data-auth="entrar">Voltar para Entrar</button></p>`;
   }else if(A.tela==='semacesso'){
     h+=`<h2>Sem acesso ainda</h2><p class="sub">A conta <b>${esc(A.sessao&&A.sessao.user.email)}</b> ainda não tem acesso a este app.</p><p class="note">Peça a um editor para te convidar em Configurações › Usuários usando este e-mail. Se você acabou de criar a conta, confirme o e-mail pelo link que enviamos e clique em “Tentar de novo”.</p><div class="fieldrow mt" style="margin-bottom:0"><button class="btn pri" data-auth="retry">Tentar de novo</button><button class="btn" data-auth="sair">Sair</button></div>`;
   }else{
@@ -1439,11 +1439,12 @@ function traduzErro(msg){msg=msg||'';
   if(/already registered|already been registered/i.test(msg))return 'Este e-mail já tem conta. Use “Entrar”.';
   if(/password/i.test(msg)&&/6/.test(msg))return 'A senha precisa ter pelo menos 6 caracteres.';
   if(/rate limit/i.test(msg))return 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
+  if(/failed to fetch|networkerror|load failed/i.test(msg))return 'Não foi possível conectar ao servidor. Verifique sua internet, desative bloqueadores de anúncio para este site e tente de novo.';
   return msg||'Algo deu errado. Tente de novo.';}
 // Recuperação de senha: envia o link por e-mail e, ao abrir o link, pede a nova senha.
 document.addEventListener('submit',async e=>{
   if(e.target.id==='f-reset'){
-    e.preventDefault();const email=$('#r-email').value.trim().toLowerCase();
+    e.preventDefault();const email=$('#r-email').value.trim().toLowerCase();A.emailRec=email;
     A.ocupado=true;A.msg='';A.erro=false;render();
     try{const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});if(error)throw error;
       A.msg='Se o e-mail estiver cadastrado, enviamos um link para criar uma nova senha. Verifique também a pasta de spam.';}
