@@ -1416,7 +1416,11 @@ function criarDb(sb){
 }
 function renderAuth(m){
   let h='<div class="card authbox">';
-  if(A.tela==='semacesso'){
+  if(A.tela==='nova'){
+    h+=`<h2>Nova senha</h2><p class="sub">Escolha uma senha nova para sua conta.</p><form id="f-nova" class="authform"><label class="f">Nova senha<input type="password" id="n-senha" autocomplete="new-password" minlength="6" required></label><label class="f">Repita a nova senha<input type="password" id="n-senha2" autocomplete="new-password" minlength="6" required></label>${A.msg?`<p class="authmsg ${A.erro?'err':''}">${esc(A.msg)}</p>`:''}<button class="btn pri" type="submit" ${A.ocupado?'disabled':''}>${A.ocupado?'Aguarde…':'Salvar nova senha'}</button></form>`;
+  }else if(A.modo==='esqueci'){
+    h+=`<h2>Recuperar senha</h2><p class="sub">Informe o e-mail da sua conta. Se ele estiver cadastrado, enviaremos um link para criar uma nova senha.</p><form id="f-reset" class="authform"><label class="f">E-mail<input type="email" id="r-email" autocomplete="email" required></label>${A.msg?`<p class="authmsg ${A.erro?'err':''}">${esc(A.msg)}</p>`:''}<button class="btn pri" type="submit" ${A.ocupado?'disabled':''}>${A.ocupado?'Aguarde…':'Enviar link'}</button></form><p class="note"><button class="linkbtn" data-auth="entrar">Voltar para Entrar</button></p>`;
+  }else if(A.tela==='semacesso'){
     h+=`<h2>Sem acesso ainda</h2><p class="sub">A conta <b>${esc(A.sessao&&A.sessao.user.email)}</b> ainda não tem acesso a este app.</p><p class="note">Peça a um editor para te convidar em Configurações › Usuários usando este e-mail. Se você acabou de criar a conta, confirme o e-mail pelo link que enviamos e clique em “Tentar de novo”.</p><div class="fieldrow mt" style="margin-bottom:0"><button class="btn pri" data-auth="retry">Tentar de novo</button><button class="btn" data-auth="sair">Sair</button></div>`;
   }else{
     const criar=A.modo==='criar';
@@ -1425,7 +1429,7 @@ function renderAuth(m){
     <label class="f">Senha<input type="password" id="l-senha" autocomplete="${criar?'new-password':'current-password'}" minlength="6" required></label>
     ${A.msg?`<p class="authmsg ${A.erro?'err':''}">${esc(A.msg)}</p>`:''}
     <button class="btn pri" type="submit" ${A.ocupado?'disabled':''}>${A.ocupado?'Aguarde…':criar?'Criar conta':'Entrar'}</button></form>
-    <p class="note">${criar?'Já tem conta? <button class="linkbtn" data-auth="entrar">Entrar</button>':'Primeiro acesso? <button class="linkbtn" data-auth="criar">Criar conta</button>'}</p>`;
+    <p class="note">${criar?'Já tem conta? <button class="linkbtn" data-auth="entrar">Entrar</button>':'Primeiro acesso? <button class="linkbtn" data-auth="criar">Criar conta</button> · <button class="linkbtn" data-auth="esqueci">Esqueci minha senha</button>'}</p>`;
   }
   m.innerHTML=h+'</div>';
 }
@@ -1436,7 +1440,27 @@ function traduzErro(msg){msg=msg||'';
   if(/password/i.test(msg)&&/6/.test(msg))return 'A senha precisa ter pelo menos 6 caracteres.';
   if(/rate limit/i.test(msg))return 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
   return msg||'Algo deu errado. Tente de novo.';}
+// Recuperação de senha: envia o link por e-mail e, ao abrir o link, pede a nova senha.
 document.addEventListener('submit',async e=>{
+  if(e.target.id==='f-reset'){
+    e.preventDefault();const email=$('#r-email').value.trim().toLowerCase();
+    A.ocupado=true;A.msg='';A.erro=false;render();
+    try{const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});if(error)throw error;
+      A.msg='Se o e-mail estiver cadastrado, enviamos um link para criar uma nova senha. Verifique também a pasta de spam.';}
+    catch(err){A.erro=true;A.msg=traduzErro(err&&err.message);}
+    A.ocupado=false;render();return;
+  }
+  if(e.target.id==='f-nova'){
+    e.preventDefault();const s1=$('#n-senha').value,s2=$('#n-senha2').value;
+    if(s1!==s2){A.erro=true;A.msg='As duas senhas não são iguais.';render();return;}
+    A.ocupado=true;A.msg='';A.erro=false;render();
+    try{const {error}=await sb.auth.updateUser({password:s1});if(error)throw error;
+      A.ocupado=false;A.modo='entrar';history.replaceState(null,'',location.pathname+location.search);
+      const {data}=await sb.auth.getSession();
+      if(data&&data.session)await aposLogin(data.session);else{A.tela='login';A.msg='Senha alterada. Entre com a nova senha.';render();}
+    }catch(err){A.ocupado=false;A.erro=true;A.msg=traduzErro(err&&err.message);render();}
+    return;
+  }
   if(e.target.id!=='f-login')return;e.preventDefault();
   const email=$('#l-email').value.trim().toLowerCase(),senha=$('#l-senha').value;
   A.ocupado=true;A.msg='';A.erro=false;
@@ -1456,7 +1480,7 @@ document.addEventListener('submit',async e=>{
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-auth]');if(!b)return;e.preventDefault();
   const a=b.dataset.auth;
-  if(a==='criar'||a==='entrar'){A.modo=a;A.msg='';render();}
+  if(a==='criar'||a==='entrar'||a==='esqueci'){A.modo=a;A.msg='';A.erro=false;render();}
   else if(a==='sair'){await sb.auth.signOut();location.reload();}
   else if(a==='retry'){await sb.auth.refreshSession().catch(()=>{});const {data}=await sb.auth.getSession();if(data.session)aposLogin(data.session);}
 });
@@ -1529,9 +1553,11 @@ function erroDoLink(h){
   const msgLink=erroDoLink(location.hash);
   if(msgLink){A.modo='entrar';A.msg=msgLink;A.erro=true;history.replaceState(null,'',location.pathname+location.search);}
   if(!window.supabase||!window.supabase.createClient){S.falha='Não foi possível carregar a biblioteca do banco de dados. Verifique a internet e recarregue.';render();return;}
+  const veioDoLinkDeSenha=/type=recovery/.test(location.hash);
   sb=window.supabase.createClient(SB_URL,SB_KEY);
   const {data}=await sb.auth.getSession();
-  if(data&&data.session)await aposLogin(data.session);
+  if(veioDoLinkDeSenha&&data&&data.session){A.tela='nova';render();}
+  else if(data&&data.session)await aposLogin(data.session);
   else{A.tela='login';render();}
 })();
 
